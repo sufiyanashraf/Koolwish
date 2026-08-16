@@ -1,3 +1,5 @@
+import { playFireworkSound } from '../music-player.js';
+
 export class FireworksDisplay {
   constructor(canvas) {
     this.canvas = canvas;
@@ -61,6 +63,7 @@ export class FireworksDisplay {
   }
 
   explode(firework) {
+    playFireworkSound();
     const count = 60 + Math.floor(Math.random() * 40);
     for (let i = 0; i < count; i++) {
       const angle = (i / count) * Math.PI * 2;

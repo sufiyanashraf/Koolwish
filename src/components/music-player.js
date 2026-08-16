@@ -1,64 +1,178 @@
-import { getTrackById } from '../data/music-tracks.js';
 import { createElement } from '../utils/helpers.js';
 
-let audioElement = null;
+let audioCtx = null;
 let isPlaying = false;
-let currentTrackId = null;
+let currentPlayer = null;
+let gainNode = null;
+
+function getAudioContext() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    gainNode = audioCtx.createGain();
+    gainNode.gain.value = 0.25;
+    gainNode.connect(audioCtx.destination);
+  }
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  return audioCtx;
+}
+
+// ── Synthesized music generators ──
+
+function createMelodyPlayer(notePatterns, bpm, waveType = 'sine') {
+  const ctx = getAudioContext();
+  let timeouts = [];
+  let running = false;
+
+  function playLoop() {
+    if (!running) return;
+    const beatLen = 60 / bpm;
+    let time = 0;
+
+    notePatterns.forEach(({ freq, dur, delay }) => {
+      const t = setTimeout(() => {
+        if (!running) return;
+        const osc = ctx.createOscillator();
+        const env = ctx.createGain();
+        osc.type = waveType;
+        osc.frequency.value = freq;
+        env.gain.setValueAtTime(0, ctx.currentTime);
+        env.gain.linearRampToValueAtTime(0.15, ctx.currentTime + 0.05);
+        env.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur * beatLen);
+        osc.connect(env);
+        env.connect(gainNode);
+        osc.start(ctx.currentTime);
+        osc.stop(ctx.currentTime + dur * beatLen);
+      }, (time + (delay || 0)) * beatLen * 1000);
+      timeouts.push(t);
+      time += dur * beatLen;
+    });
+
+    // Loop after all notes
+    const loopT = setTimeout(() => { if (running) playLoop(); }, time * 1000 + 200);
+    timeouts.push(loopT);
+  }
+
+  return {
+    start() { running = true; playLoop(); },
+    stop() { running = false; timeouts.forEach(clearTimeout); timeouts = []; },
+  };
+}
+
+// ── Pre-built track generators ──
+
+const TRACK_GENERATORS = {
+  'happy-celebration': () => {
+    // Happy birthday-style melody in C major
+    const notes = [
+      { freq: 262, dur: 0.5 }, { freq: 262, dur: 0.5 }, { freq: 294, dur: 1 }, { freq: 262, dur: 1 },
+      { freq: 349, dur: 1 }, { freq: 330, dur: 2 },
+      { freq: 262, dur: 0.5 }, { freq: 262, dur: 0.5 }, { freq: 294, dur: 1 }, { freq: 262, dur: 1 },
+      { freq: 392, dur: 1 }, { freq: 349, dur: 2 },
+      { freq: 262, dur: 0.5 }, { freq: 262, dur: 0.5 }, { freq: 523, dur: 1 }, { freq: 440, dur: 1 },
+      { freq: 349, dur: 1 }, { freq: 330, dur: 1 }, { freq: 294, dur: 1 },
+    ];
+    return createMelodyPlayer(notes, 120, 'sine');
+  },
+
+  'gentle-piano': () => {
+    const notes = [
+      { freq: 330, dur: 1.5 }, { freq: 392, dur: 1 }, { freq: 440, dur: 1.5 }, { freq: 392, dur: 1 },
+      { freq: 330, dur: 1 }, { freq: 294, dur: 1.5 }, { freq: 262, dur: 2 },
+      { freq: 294, dur: 1 }, { freq: 330, dur: 1.5 }, { freq: 392, dur: 1 }, { freq: 349, dur: 2 },
+    ];
+    return createMelodyPlayer(notes, 72, 'triangle');
+  },
+
+  'upbeat-party': () => {
+    const notes = [
+      { freq: 440, dur: 0.25 }, { freq: 523, dur: 0.25 }, { freq: 587, dur: 0.5 }, { freq: 523, dur: 0.25 },
+      { freq: 440, dur: 0.25 }, { freq: 523, dur: 0.5 }, { freq: 659, dur: 0.5 }, { freq: 587, dur: 1 },
+      { freq: 440, dur: 0.25 }, { freq: 523, dur: 0.25 }, { freq: 659, dur: 0.5 }, { freq: 587, dur: 0.5 },
+      { freq: 523, dur: 0.5 }, { freq: 440, dur: 1 },
+    ];
+    return createMelodyPlayer(notes, 140, 'square');
+  },
+
+  'romantic-strings': () => {
+    const notes = [
+      { freq: 262, dur: 2 }, { freq: 330, dur: 2 }, { freq: 392, dur: 2 }, { freq: 349, dur: 2 },
+      { freq: 330, dur: 2 }, { freq: 294, dur: 2 }, { freq: 262, dur: 3 },
+    ];
+    return createMelodyPlayer(notes, 60, 'sine');
+  },
+
+  'festive-bells': () => {
+    const notes = [
+      { freq: 659, dur: 0.5 }, { freq: 659, dur: 0.5 }, { freq: 659, dur: 1 },
+      { freq: 659, dur: 0.5 }, { freq: 659, dur: 0.5 }, { freq: 659, dur: 1 },
+      { freq: 659, dur: 0.5 }, { freq: 784, dur: 0.5 }, { freq: 523, dur: 0.75 }, { freq: 587, dur: 0.25 },
+      { freq: 659, dur: 2 },
+    ];
+    return createMelodyPlayer(notes, 110, 'triangle');
+  },
+
+  'dreamy-ambient': () => {
+    const notes = [
+      { freq: 220, dur: 3 }, { freq: 262, dur: 3 }, { freq: 330, dur: 3 },
+      { freq: 294, dur: 3 }, { freq: 262, dur: 3 }, { freq: 220, dur: 4 },
+    ];
+    return createMelodyPlayer(notes, 50, 'sine');
+  },
+
+  'acoustic-joy': () => {
+    const notes = [
+      { freq: 330, dur: 0.5 }, { freq: 392, dur: 0.5 }, { freq: 440, dur: 0.5 }, { freq: 494, dur: 0.5 },
+      { freq: 523, dur: 1 }, { freq: 494, dur: 0.5 }, { freq: 440, dur: 0.5 },
+      { freq: 392, dur: 1 }, { freq: 330, dur: 1 }, { freq: 294, dur: 1.5 },
+    ];
+    return createMelodyPlayer(notes, 100, 'triangle');
+  },
+
+  'lullaby': () => {
+    const notes = [
+      { freq: 330, dur: 1.5 }, { freq: 330, dur: 0.5 }, { freq: 392, dur: 2 },
+      { freq: 330, dur: 1.5 }, { freq: 330, dur: 0.5 }, { freq: 392, dur: 2 },
+      { freq: 330, dur: 1 }, { freq: 392, dur: 1 }, { freq: 440, dur: 1 }, { freq: 392, dur: 1 },
+      { freq: 330, dur: 2 }, { freq: 294, dur: 2 },
+    ];
+    return createMelodyPlayer(notes, 60, 'sine');
+  },
+};
+
+// ── Public API ──
 
 export function initMusicPlayer(trackId, youtubeUrl = null) {
   stopMusic();
-  
+
   if (youtubeUrl) {
     return initYouTubePlayer(youtubeUrl);
   }
-  
-  const track = getTrackById(trackId);
-  if (!track) return null;
-  
-  currentTrackId = trackId;
-  audioElement = new Audio(track.url);
-  audioElement.loop = true;
-  audioElement.volume = 0.3;
-  
+
+  const generator = TRACK_GENERATORS[trackId];
+  if (!generator) return null;
+
+  currentPlayer = generator();
+
   return {
-    play: () => playMusic(),
-    pause: () => pauseMusic(),
-    toggle: () => toggleMusic(),
-    setVolume: (v) => { if (audioElement) audioElement.volume = v; },
+    play: () => { currentPlayer.start(); isPlaying = true; },
+    pause: () => { currentPlayer.stop(); isPlaying = false; },
+    toggle: () => {
+      if (isPlaying) { currentPlayer.stop(); isPlaying = false; }
+      else { currentPlayer.start(); isPlaying = true; }
+      return isPlaying;
+    },
+    setVolume: (v) => { if (gainNode) gainNode.gain.value = v; },
     isPlaying: () => isPlaying,
   };
 }
 
-function playMusic() {
-  if (audioElement) {
-    audioElement.play().catch(e => console.log('Audio play prevented:', e));
-    isPlaying = true;
-  }
-}
-
-function pauseMusic() {
-  if (audioElement) {
-    audioElement.pause();
-    isPlaying = false;
-  }
-}
-
-function toggleMusic() {
-  if (isPlaying) pauseMusic();
-  else playMusic();
-  return isPlaying;
-}
-
 export function stopMusic() {
-  if (audioElement) {
-    audioElement.pause();
-    audioElement.src = '';
-    audioElement = null;
+  if (currentPlayer) {
+    currentPlayer.stop();
+    currentPlayer = null;
   }
   isPlaying = false;
-  currentTrackId = null;
-  
-  // Remove YouTube iframe if exists
+
   const ytFrame = document.getElementById('yt-player');
   if (ytFrame) ytFrame.remove();
 }
@@ -66,39 +180,23 @@ export function stopMusic() {
 function initYouTubePlayer(url) {
   const videoId = extractYouTubeId(url);
   if (!videoId) return null;
-  
+
   const iframe = createElement('iframe', {
     id: 'yt-player',
     src: `https://www.youtube.com/embed/${videoId}?autoplay=1&loop=1&playlist=${videoId}&controls=0&showinfo=0&modestbranding=1&enablejsapi=1`,
-    style: {
-      position: 'fixed',
-      top: '-9999px',
-      left: '-9999px',
-      width: '1px',
-      height: '1px',
-      opacity: '0',
-      pointerEvents: 'none',
-    },
+    style: { position: 'fixed', top: '-9999px', left: '-9999px', width: '1px', height: '1px', opacity: '0', pointerEvents: 'none' },
     allow: 'autoplay',
   });
-  
+
   document.body.appendChild(iframe);
   isPlaying = true;
-  
+
   return {
     play: () => { isPlaying = true; },
-    pause: () => { 
-      iframe.remove();
-      isPlaying = false;
-    },
+    pause: () => { iframe.remove(); isPlaying = false; },
     toggle: () => {
-      if (isPlaying) {
-        iframe.remove();
-        isPlaying = false;
-      } else {
-        document.body.appendChild(iframe);
-        isPlaying = true;
-      }
+      if (isPlaying) { iframe.remove(); isPlaying = false; }
+      else { document.body.appendChild(iframe); isPlaying = true; }
       return isPlaying;
     },
     setVolume: () => {},
@@ -118,6 +216,94 @@ function extractYouTubeId(url) {
   return null;
 }
 
+// ── Firework Sound Effect ──
+
+export function playFireworkSound() {
+  const ctx = getAudioContext();
+
+  // Whistle up (rocket launch)
+  const osc1 = ctx.createOscillator();
+  const g1 = ctx.createGain();
+  osc1.type = 'sine';
+  osc1.frequency.setValueAtTime(300, ctx.currentTime);
+  osc1.frequency.exponentialRampToValueAtTime(1200, ctx.currentTime + 0.3);
+  g1.gain.setValueAtTime(0.06, ctx.currentTime);
+  g1.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
+  osc1.connect(g1);
+  g1.connect(ctx.destination);
+  osc1.start(ctx.currentTime);
+  osc1.stop(ctx.currentTime + 0.35);
+
+  // Boom (explosion) — noise burst
+  const bufferSize = ctx.sampleRate * 0.4;
+  const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < bufferSize; i++) {
+    data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufferSize, 2);
+  }
+  const noise = ctx.createBufferSource();
+  noise.buffer = buffer;
+  const g2 = ctx.createGain();
+  g2.gain.setValueAtTime(0, ctx.currentTime + 0.28);
+  g2.gain.linearRampToValueAtTime(0.18, ctx.currentTime + 0.32);
+  g2.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.7);
+  // Low-pass for bassy boom
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.value = 800;
+  noise.connect(filter);
+  filter.connect(g2);
+  g2.connect(ctx.destination);
+  noise.start(ctx.currentTime + 0.28);
+  noise.stop(ctx.currentTime + 0.7);
+
+  // Crackle (sparkle particles)
+  setTimeout(() => {
+    for (let i = 0; i < 5; i++) {
+      setTimeout(() => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = 2000 + Math.random() * 3000;
+        g.gain.setValueAtTime(0.03, ctx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.08);
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.start(ctx.currentTime);
+        osc.stop(ctx.currentTime + 0.08);
+      }, i * 60 + Math.random() * 40);
+    }
+  }, 350);
+}
+
+// ── Blow/Extinguish Sound Effect ──
+
+export function playBlowSound() {
+  const ctx = getAudioContext();
+  const bufferSize = ctx.sampleRate * 0.3;
+  const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < bufferSize; i++) {
+    data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufferSize, 3);
+  }
+  const noise = ctx.createBufferSource();
+  noise.buffer = buffer;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.08, ctx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.frequency.value = 1500;
+  filter.Q.value = 0.5;
+  noise.connect(filter);
+  filter.connect(g);
+  g.connect(ctx.destination);
+  noise.start();
+  noise.stop(ctx.currentTime + 0.3);
+}
+
+// ── Music Toggle Button ──
+
 export function createMusicToggleButton() {
   const btn = createElement('button', {
     className: 'music-toggle-btn',
@@ -127,8 +313,11 @@ export function createMusicToggleButton() {
       <span class="music-icon muted">🔇</span>
     `,
     onClick: () => {
-      const playing = toggleMusic();
-      btn.classList.toggle('is-muted', !playing);
+      if (currentPlayer) {
+        if (isPlaying) { currentPlayer.stop(); isPlaying = false; }
+        else { currentPlayer.start(); isPlaying = true; }
+        btn.classList.toggle('is-muted', !isPlaying);
+      }
     },
   });
   return btn;

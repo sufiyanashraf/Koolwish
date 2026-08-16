@@ -1,4 +1,5 @@
 import { createElement } from '../utils/helpers.js';
+import { playBlowSound } from './music-player.js';
 
 export function createCakeDisplay(container, options = {}) {
   const {
@@ -57,6 +58,7 @@ export function createCakeDisplay(container, options = {}) {
       
       candle.classList.add('extinguished');
       extinguishedCount++;
+      playBlowSound();
       
       // Create smoke puff
       const smoke = createElement('div', { className: 'candle-smoke' });
