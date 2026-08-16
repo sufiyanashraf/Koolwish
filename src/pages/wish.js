@@ -112,37 +112,39 @@ async function showOpeningAnimation(wishPage, animationType, musicPlayer) {
         break;
       case 'fade-particles':
         // Simple fade with particles
-        const fadeWrapper = createElement('div', { className: 'gift-box-wrapper' });
+        const fadeWrapper = createElement('div', { style: { position: 'fixed', inset: '0', zIndex: '60', background: 'var(--theme-bg)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', transition: 'opacity 800ms ease' } });
         fadeWrapper.innerHTML = `
-          <div style="text-align: center; animation: popIn 1s var(--ease-spring) both;">
-            <div style="font-size: 5rem; margin-bottom: var(--space-4);">✨</div>
+          <div style="text-align: center; animation: popIn 1s cubic-bezier(0.34,1.56,0.64,1) both;">
+            <div style="font-size: 5rem; margin-bottom: 1rem;">✨</div>
           </div>
-          <button class="gift-tap-prompt" id="fade-open-btn">
-            <span class="tap-icon">👆</span>
-            <span class="tap-text">Tap to reveal</span>
+          <button id="fade-open-btn" style="display: flex; align-items: center; gap: 8px; margin-top: 2rem; padding: 14px 32px; background: linear-gradient(135deg, var(--theme-primary, #FFD700), var(--theme-secondary, #FF69B4)); color: #0a0a1a; border-radius: 999px; font-weight: 700; font-size: 1.05rem; cursor: pointer; border: none; font-family: inherit; box-shadow: 0 4px 24px rgba(0,0,0,0.4);">
+            <span style="font-size:1.3rem;">👆</span>
+            <span>Tap to Reveal</span>
           </button>
         `;
         wishPage.appendChild(fadeWrapper);
         fadeWrapper.querySelector('#fade-open-btn').addEventListener('click', () => {
-          fadeWrapper.classList.add('fade-out');
+          fadeWrapper.style.opacity = '0';
+          fadeWrapper.style.pointerEvents = 'none';
           setTimeout(() => { fadeWrapper.remove(); onComplete(); }, 800);
         });
         break;
       case 'balloon-pop':
-        const balloonWrapper = createElement('div', { className: 'gift-box-wrapper' });
+        const balloonWrapper = createElement('div', { style: { position: 'fixed', inset: '0', zIndex: '60', background: 'var(--theme-bg)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', transition: 'opacity 800ms ease' } });
         balloonWrapper.innerHTML = `
-          <div style="text-align: center; animation: popIn 1s var(--ease-spring) both;">
-            <div style="font-size: 5rem; margin-bottom: var(--space-4);">🎈</div>
+          <div style="text-align: center; animation: popIn 1s cubic-bezier(0.34,1.56,0.64,1) both;">
+            <div style="font-size: 5rem; margin-bottom: 1rem;">🎈</div>
           </div>
-          <button class="gift-tap-prompt" id="balloon-open-btn">
-            <span class="tap-icon">👆</span>
-            <span class="tap-text">Tap to pop!</span>
+          <button id="balloon-open-btn" style="display: flex; align-items: center; gap: 8px; margin-top: 2rem; padding: 14px 32px; background: linear-gradient(135deg, var(--theme-primary, #FFD700), var(--theme-secondary, #FF69B4)); color: #0a0a1a; border-radius: 999px; font-weight: 700; font-size: 1.05rem; cursor: pointer; border: none; font-family: inherit; box-shadow: 0 4px 24px rgba(0,0,0,0.4);">
+            <span style="font-size:1.3rem;">👆</span>
+            <span>Tap to Pop!</span>
           </button>
         `;
         wishPage.appendChild(balloonWrapper);
         balloonWrapper.querySelector('#balloon-open-btn').addEventListener('click', () => {
           celebrationConfetti();
-          balloonWrapper.classList.add('fade-out');
+          balloonWrapper.style.opacity = '0';
+          balloonWrapper.style.pointerEvents = 'none';
           setTimeout(() => { balloonWrapper.remove(); onComplete(); }, 800);
         });
         break;
