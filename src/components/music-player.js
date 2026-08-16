@@ -173,41 +173,121 @@ export function stopMusic() {
   }
   isPlaying = false;
 
-  const ytFrame = document.getElementById('yt-player');
-  if (ytFrame) ytFrame.remove();
+  const ytContainer = document.getElementById('yt-player-container');
+  if (ytContainer) ytContainer.remove();
 }
 
 function initYouTubePlayer(url) {
   const videoId = extractYouTubeId(url);
   if (!videoId) return null;
 
-  const iframe = createElement('iframe', {
-    id: 'yt-player',
-    src: `https://www.youtube.com/embed/${videoId}?autoplay=1&loop=1&playlist=${videoId}&controls=0&showinfo=0&modestbranding=1&enablejsapi=1`,
-    style: { position: 'fixed', top: '-9999px', left: '-9999px', width: '1px', height: '1px', opacity: '0', pointerEvents: 'none' },
-    allow: 'autoplay',
-  });
+  let ytPlayer = null;
+  let ytReady = false;
+  let pendingPlay = false;
 
-  document.body.appendChild(iframe);
-  isPlaying = true;
+  // Load the YouTube IFrame API script if not already loaded
+  if (!window.YT) {
+    const tag = document.createElement('script');
+    tag.src = 'https://www.youtube.com/iframe_api';
+    document.head.appendChild(tag);
+  }
+
+  // Create container for the player
+  const container = createElement('div', {
+    id: 'yt-player-container',
+    style: {
+      position: 'fixed',
+      bottom: '0',
+      right: '0',
+      width: '200px',
+      height: '120px',
+      opacity: '0.01',
+      pointerEvents: 'none',
+      zIndex: '-1',
+    },
+  });
+  const playerDiv = createElement('div', { id: 'yt-player-div' });
+  container.appendChild(playerDiv);
+  document.body.appendChild(container);
+
+  function createPlayer() {
+    ytPlayer = new window.YT.Player('yt-player-div', {
+      height: '120',
+      width: '200',
+      videoId: videoId,
+      playerVars: {
+        autoplay: 0,
+        loop: 1,
+        playlist: videoId,
+        controls: 0,
+        modestbranding: 1,
+        rel: 0,
+        showinfo: 0,
+        origin: window.location.origin,
+      },
+      events: {
+        onReady: () => {
+          ytReady = true;
+          ytPlayer.setVolume(40);
+          if (pendingPlay) {
+            ytPlayer.playVideo();
+            isPlaying = true;
+          }
+        },
+        onError: (e) => {
+          console.error('YouTube player error:', e.data);
+        },
+      },
+    });
+  }
+
+  // Wait for API or create immediately
+  if (window.YT && window.YT.Player) {
+    createPlayer();
+  } else {
+    window.onYouTubeIframeAPIReady = createPlayer;
+  }
 
   return {
-    play: () => { isPlaying = true; },
-    pause: () => { iframe.remove(); isPlaying = false; },
+    play: () => {
+      if (ytReady && ytPlayer) {
+        ytPlayer.playVideo();
+        isPlaying = true;
+      } else {
+        pendingPlay = true;
+      }
+    },
+    pause: () => {
+      if (ytReady && ytPlayer) ytPlayer.pauseVideo();
+      isPlaying = false;
+      pendingPlay = false;
+    },
     toggle: () => {
-      if (isPlaying) { iframe.remove(); isPlaying = false; }
-      else { document.body.appendChild(iframe); isPlaying = true; }
+      if (isPlaying) {
+        if (ytReady && ytPlayer) ytPlayer.pauseVideo();
+        isPlaying = false;
+      } else {
+        if (ytReady && ytPlayer) ytPlayer.playVideo();
+        else pendingPlay = true;
+        isPlaying = true;
+      }
       return isPlaying;
     },
-    setVolume: () => {},
+    setVolume: (v) => {
+      if (ytReady && ytPlayer) ytPlayer.setVolume(v * 100);
+    },
     isPlaying: () => isPlaying,
   };
 }
 
 function extractYouTubeId(url) {
+  if (!url) return null;
   const patterns = [
-    /(?:youtube\.com\/watch\?v=|youtu\.be\/)([^&\s]+)/,
-    /youtube\.com\/embed\/([^?&\s]+)/,
+    /(?:youtube\.com\/watch\?v=)([^&\s#]+)/,
+    /(?:youtu\.be\/)([^?&\s#]+)/,
+    /youtube\.com\/embed\/([^?&\s#]+)/,
+    /youtube\.com\/shorts\/([^?&\s#]+)/,
+    /music\.youtube\.com\/watch\?v=([^&\s#]+)/,
   ];
   for (const pattern of patterns) {
     const match = url.match(pattern);
