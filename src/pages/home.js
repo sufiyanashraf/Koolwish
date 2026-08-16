@@ -136,8 +136,9 @@ export function renderHome(container) {
   const signInBtn = container.querySelector('#sign-in-btn');
   signInBtn?.addEventListener('click', async () => {
     try {
-      await signInWithGoogle();
-      renderHome(container);
+      const user = await signInWithGoogle();
+      if (user) renderHome(container);
+      // If null, redirect is happening — page will reload
     } catch (e) {
       console.error(e);
     }
@@ -190,9 +191,12 @@ function showAuthModal(container, onSuccess) {
   
   overlay.querySelector('#google-signin-modal-btn').addEventListener('click', async () => {
     try {
-      await signInWithGoogle();
-      overlay.remove();
-      if (onSuccess) onSuccess();
+      const user = await signInWithGoogle();
+      if (user) {
+        overlay.remove();
+        if (onSuccess) onSuccess();
+      }
+      // If null, redirect is happening — page will reload
     } catch (e) {
       console.error(e);
     }
